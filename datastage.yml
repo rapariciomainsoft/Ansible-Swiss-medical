@@ -1,0 +1,62 @@
+---
+- name: Monitor y gestión de servicios IBM DataStage
+  hosts: datastage
+  become: yes
+  gather_facts: yes
+
+  vars:
+    ds_bin: /opt/IBM/InformationServer/Server/DSODB/bin/DSAppWatcher.sh
+    log_file: ds.log
+    output_file: output01.txt
+
+  tasks:
+
+    - name: Mostrar servidor en ejecución
+      debug:
+        msg: "Verificando servicios DataStage en {{ inventory_hostname }}"
+
+    - name: Obtener estado de servicios DataStage
+      command: "{{ ds_bin }} -status"
+      register: ds_status
+      changed_when: false
+
+    - name: Guardar salida de estado en archivo
+      copy:
+        dest: "{{ output_file }}"
+        content: |
+          <--table datastage starts-->
+          service status
+          {{ ds_status.stdout | replace(':', ' ') }}
+          <--table datastage ends-->
+
+    - name: Mostrar estado en consola
+      debug:
+        var: ds_status.stdout_lines
+
+
+---
+- name: Reinicio de servicio IBM DataStage
+  hosts: datastage
+  become: yes
+  gather_facts: no
+
+  vars:
+    ds_bin: /opt/IBM/InformationServer/Server/DSODB/bin/DSAppWatcher.sh
+    service_name: "{{ servicio }}"
+
+  tasks:
+
+    - name: Validar que se haya definido el servicio
+      fail:
+        msg: "Debes indicar el servicio a reiniciar: -e servicio=NombreServicio"
+      when: service_name is not defined
+
+    - name: Reiniciar servicio DataStage
+      command: "{{ ds_bin }} -start {{ service_name }}"
+      register: restart_result
+
+    - name: Resultado del reinicio
+      debug:
+        msg: >
+          Servicio {{ service_name }} reiniciado correctamente en {{ inventory_hostname }}
+      when: restart_result.rc == 0
