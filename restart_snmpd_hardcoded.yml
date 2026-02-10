@@ -1,0 +1,11 @@
+---
+- name: Reiniciar servicio SNMPD
+  hosts: snmpd_servers
+  become: yes
+  gather_facts: no
+
+  tasks:
+    - name: Restart snmpd
+      service:
+        name: snmpd
+        state: restarted

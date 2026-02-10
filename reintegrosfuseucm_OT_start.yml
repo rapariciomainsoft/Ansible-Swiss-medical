@@ -1,0 +1,32 @@
+---
+- name: Iniciar bundle de aumentos reintegros tarifas en JBoss Fuse UCM
+  hosts: fuseucm
+  become: yes
+  gather_facts: no
+
+  vars:
+    fuse_client: /usr/local/jboss-fuse/bin/client
+    bundle_name: "fuse-bundle-aumentos-reintegros-tarifas (1.0.0.FINAL)"
+
+  tasks:
+
+    - name: Obtener lista de bundles
+      shell: "{{ fuse_client }} list"
+      register: bundle_list
+      changed_when: false
+
+    - name: Obtener ID del bundle
+      set_fact:
+        bundle_id: >-
+          {{
+            (bundle_list.stdout_lines
+             | select('search', bundle_name)
+             | list
+             | first
+             | regex_search('^\\s*(\\d+)', '\\1'))
+          }}
+      when: bundle_list.stdout is search(bundle_name)
+
+    - name: Iniciar bundle si existe
+      shell: "{{ fuse_client }} start {{ bundle_id }}"
+      when: bundle_id is defined

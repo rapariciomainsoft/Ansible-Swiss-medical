@@ -1,0 +1,13 @@
+---
+- name: Reiniciar bundle CAE en JBoss Fuse
+  hosts: prdfuse19
+  become: yes
+  gather_facts: no
+
+  vars:
+    fuse_client: /usr/local/jboss-fuse/bin/client
+    bundle_id: 512
+
+  tasks:
+    - name: Restart bundle CAE (force)
+      shell: "{{ fuse_client }} restart {{ bundle_id }} --force"

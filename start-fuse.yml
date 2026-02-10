@@ -1,0 +1,17 @@
+---
+- name: Reiniciar JBoss Fuse de forma controlada
+  hosts: fuse_servers
+  become: yes
+  gather_facts: no
+
+  tasks:
+    - name: Detener servicio JBoss Fuse
+      service:
+        name: jboss-fuse
+        state: stopped
+      ignore_errors: yes
+
+    - name: Iniciar servicio JBoss Fuse
+      service:
+        name: jboss-fuse
+        state: started

@@ -1,67 +1,36 @@
 ---
-- name: Stop bundles de reintegros en JBoss FUSE
-  hosts: fuse_reintegros
+- name: Detener bundles de reintegros en JBoss Fuse
+  hosts: fusecli
   become: yes
   gather_facts: no
 
   vars:
     fuse_client: /usr/local/jboss-fuse/bin/client
-
     bundles:
-      - name: fuse-bundle-atencion-auditoria-reintegros
-        version: 2.3.0.FINAL
-      - name: fuse-bundle-reintegro-por-buzon
-        version: 2.1.0.FINAL
-      - name: fuse-bundle-reintegros
-        version: 2.21.0.FINAL
-      - name: fuse-bundle-reintegros-generico
-        version: 2.0.0.FINAL
-      - name: fuse-bundle-presupuesto-reintegro
-        version: 1.7.1.BETA
-      - name: fuse-bundle-presupuesto-reintegro
-        version: 1.9.0.FINAL
+      - "fuse-bundle-atencion-auditoria-reintegros (2.3.0.FINAL)"
+      - "fuse-bundle-reintegro-por-buzon (2.1.0.FINAL)"
+      - "fuse-bundle-reintegros (2.21.0.FINAL)"
+      - "fuse-bundle-reintegros-generico (2.0.0.FINAL)"
+      - "fuse-bundle-presupuesto-reintegro (1.7.1.BETA)"
+      - "fuse-bundle-presupuesto-reintegro (1.9.0.FINAL)"
 
   tasks:
 
-    - name: Obtener listado de bundles
+    - name: Obtener lista de bundles
       shell: "{{ fuse_client }} list"
       register: bundle_list
       changed_when: false
 
-    - name: Resolver IDs de bundles
-      set_fact:
-        bundle_ids: >-
-          {{
-            bundle_ids | default([]) +
-            [{
-              'name': item.name,
-              'version': item.version,
-              'id': (
-                bundle_list.stdout
-                | regex_search('^\\s*(\\d+)\\s+.*' ~ item.name ~ ' \\(' ~ item.version ~ '\\)', '\\1', multiline=True)
-              )
-            }]
-          }}
+    - name: Detener bundles si existen
+      shell: >
+        {{ fuse_client }} stop {{
+          (bundle_list.stdout_lines
+          | select('search', item)
+          | list
+          | first
+          | regex_search('^\\s*(\\d+)', '\\1'))
+        }}
       loop: "{{ bundles }}"
-
-    - name: Mostrar bundles detectados
-      debug:
-        msg: "Bundle {{ item.name }} ({{ item.version }}) → ID={{ item.id }}"
-      loop: "{{ bundle_ids }}"
-
-    - name: Detener bundles encontrados
-      shell: "{{ fuse_client }} stop {{ item.id }}"
-      loop: "{{ bundle_ids }}"
-      when: item.id is not none
-
-    - name: Log bundles no encontrados
-      debug:
-        msg: "Bundle {{ item.name }} ({{ item.version }}) NO encontrado en {{ inventory_hostname }}"
-      loop: "{{ bundle_ids }}"
-      when: item.id is none
-      
-      [fuse_reintegros]
-atslv-fusecli01p
-atslv-fusecli02p
-atslv-fusecli03p
-
+      when:
+        - bundle_list.stdout is search(item)
+      ignore_errors: yes
