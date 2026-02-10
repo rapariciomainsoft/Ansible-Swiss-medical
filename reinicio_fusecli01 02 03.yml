@@ -1,0 +1,112 @@
+---
+- name: Monitor de Bundles y Reinicio JBoss FUSE
+  hosts: fuse
+  become: yes
+  gather_facts: no
+
+  vars:
+    fuse_client: /usr/local/jboss-fuse/bin/client
+
+    espera_fuse: 90
+    espera_stop_start: 5
+    espera_reinicio_bundle: 10
+    max_reintentos: 3
+
+    bundles_file: /tmp/output01.txt
+    log_file: /tmp/bundle.log
+    flag_informado: /tmp/bundle_informado.txt
+
+  tasks:
+
+    - name: Inicio del monitor
+      shell: echo "===== Inicio del Monitor de Bundles =====" > {{ log_file }}
+
+    - name: Reiniciar servidor
+      reboot:
+        reboot_timeout: 600
+
+    - name: Esperar estabilización post reboot
+      pause:
+        seconds: "{{ espera_fuse }}"
+
+    - name: Verificar disponibilidad del servidor
+      wait_for_connection:
+        timeout: 90
+
+    - name: Recolectar estado de bundles
+      shell: >
+        {{ fuse_client }} 'list' |
+        tr '[]' ' ' |
+        grep -Ei 'started|failed' |
+        awk 'BEGIN {print "ID;STATUS;NAME;VERSION"} {print $1";"$3";"$5";"$6}'
+      register: bundles_status
+
+    - name: Guardar bundles en archivo
+      copy:
+        dest: "{{ bundles_file }}"
+        content: "{{ bundles_status.stdout }}"
+
+    - name: Obtener bundles FAILED
+      set_fact:
+        failed_bundles: >-
+          {{ bundles_status.stdout_lines
+             | select('search', 'Failed')
+             | map('split', ';')
+             | map('first')
+             | list }}
+
+    - name: Log bundles FAILED
+      shell: echo "Bundles FAILED detectados: {{ failed_bundles }}" >> {{ log_file }}
+      when: failed_bundles | length > 0
+
+    - name: Recuperar bundles FAILED
+      loop: "{{ failed_bundles }}"
+      loop_control:
+        loop_var: bundle_id
+      block:
+
+        - name: Stop bundle
+          shell: "{{ fuse_client }} 'osgi:stop {{ bundle_id }}'"
+          register: stop_result
+
+        - name: Esperar stop/start
+          pause:
+            seconds: "{{ espera_stop_start }}"
+
+        - name: Start bundle
+          shell: "{{ fuse_client }} 'osgi:start {{ bundle_id }}'"
+
+        - name: Esperar reinicio bundle
+          pause:
+            seconds: "{{ espera_reinicio_bundle }}"
+
+        - name: Verificar estado bundle
+          shell: >
+            {{ fuse_client }} 'list' |
+            grep -E "^[0-9]+;.*;{{ bundle_id }}"
+            | awk -F ';' '{print $2}'
+          register: estado_bundle
+
+        - name: Bundle recuperado
+          shell: echo "Bundle {{ bundle_id }} recuperado correctamente." >> {{ log_file }}
+          when: estado_bundle.stdout == "Started"
+
+        - name: Bundle NO recuperado (informar)
+          block:
+            - name: Registrar bundle no recuperado
+              shell: echo "{{ bundle_id }}" >> {{ flag_informado }}
+
+            - name: Log bundle no recuperado
+              shell: echo "Bundle {{ bundle_id }} NO pudo ser recuperado." >> {{ log_file }}
+          when: estado_bundle.stdout != "Started"
+
+    - name: Todos los bundles OK
+      shell: echo "Todos los bundles están en estado correcto." >> {{ log_file }}
+      when: failed_bundles | length == 0
+
+    - name: Fin del proceso
+      shell: echo "Proceso completado." >> {{ log_file }}
+
+[fuse]
+atslv-fusecli01p ansible_user=root
+

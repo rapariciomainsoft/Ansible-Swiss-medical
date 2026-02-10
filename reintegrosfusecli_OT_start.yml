@@ -1,0 +1,65 @@
+---
+- name: Start bundles de reintegros en JBoss FUSE
+  hosts: fuse_reintegros
+  become: yes
+  gather_facts: no
+
+  vars:
+    fuse_client: /usr/local/jboss-fuse/bin/client
+
+    bundles:
+      - name: fuse-bundle-atencion-auditoria-reintegros
+        version: 2.3.0.FINAL
+      - name: fuse-bundle-reintegro-por-buzon
+        version: 2.1.0.FINAL
+      - name: fuse-bundle-reintegros
+        version: 2.21.0.FINAL
+      - name: fuse-bundle-reintegros-generico
+        version: 2.0.0.FINAL
+      - name: fuse-bundle-presupuesto-reintegro
+        version: 1.7.1.BETA
+      - name: fuse-bundle-presupuesto-reintegro
+        version: 1.9.0.FINAL
+
+  tasks:
+
+    - name: Obtener listado de bundles
+      shell: "{{ fuse_client }} list"
+      register: bundle_list
+      changed_when: false
+
+    - name: Resolver IDs de bundles
+      set_fact:
+        bundle_ids: >-
+          {{
+            bundle_ids | default([]) +
+            [{
+              'name': item.name,
+              'version': item.version,
+              'id': (
+                bundle_list.stdout
+                | regex_search('^\\s*(\\d+)\\s+.*' ~ item.name ~ ' \\(' ~ item.version ~ '\\)', '\\1', multiline=True)
+              )
+            }]
+          }}
+      loop: "{{ bundles }}"
+
+    - name: Mostrar bundles detectados
+      debug:
+        msg: "Bundle {{ item.name }} ({{ item.version }}) → ID={{ item.id }}"
+      loop: "{{ bundle_ids }}"
+
+    - name: Iniciar bundles encontrados
+      shell: "{{ fuse_client }} start {{ item.id }}"
+      loop: "{{ bundle_ids }}"
+      when: item.id is not none
+
+    - name: Log bundles no encontrados
+      debug:
+        msg: "Bundle {{ item.name }} ({{ item.version }}) NO encontrado en {{ inventory_hostname }}"
+      loop: "{{ bundle_ids }}"
+      when: item.id is none
+[fuse_reintegros]
+atslv-fusecli01p
+atslv-fusecli02p
+atslv-fusecli03p

@@ -1,0 +1,55 @@
+---
+- name: Reinicio controlado de proxy-sec
+  hosts: proxy_sec
+  become: yes
+  gather_facts: no
+
+  tasks:
+
+    - name: Obtener PIDs de procesos Java
+      shell: "ps -eaf | grep java | grep -v grep | awk '{print $2}'"
+      register: java_pids
+      changed_when: false
+
+    - name: Mostrar PIDs encontrados
+      debug:
+        msg: "Procesos Java encontrados: {{ java_pids.stdout_lines }}"
+      when: java_pids.stdout != ""
+
+    - name: Matar procesos Java (kill -9, sin sentimentalismos)
+      shell: "kill -9 {{ item }}"
+      loop: "{{ java_pids.stdout_lines }}"
+      when: java_pids.stdout != ""
+
+    - name: Iniciar servicio proxy-sec
+      command: /etc/init.d/proxy-sec start
+      register: proxy_start
+
+    - name: Confirmar inicio de proxy-sec
+      debug:
+        msg: "proxy-sec iniciado correctamente en {{ inventory_hostname }}"
+      when: proxy_start.rc == 0
+
+
+[proxy_sec]
+dec6pwbv-mobd1
+dec6pwbv-mobd2
+dec6pwbv-mobd3
+dec6pwbv-mobd4
+dec6psgi-weba1
+dec6psgi-weba2
+
+
+_____________________
+
+
+Se aplica en los servidores:
+
+dec6pwbv-mobd1
+dec6pwbv-mobd2
+dec6pwbv-mobd3
+dec6pwbv-mobd4
+
+dec6psgi-weba1   
+dec6psgi-weba2
+
